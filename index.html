@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Futures Scanner Tanpa Backend</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+    body {
+        background: #0a0a0a;
+        color: #f2f2f2;
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 20px;
+    }
+    h2 { color: #00eaff; margin-bottom: 10px; }
+    .card {
+        background: #111;
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        border: 1px solid #222;
+    }
+    button {
+        background: #00eaff;
+        color: #000;
+        border: none;
+        padding: 10px 15px;
+        margin-top: 5px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    button:hover { background: #00bcd4; }
+
+    input, textarea {
+        width: 100%;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #333;
+        background: #1a1a1a;
+        color: #fff;
+        margin-top: 5px;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 15px;
+        font-size: 15px;
+    }
+    th, td {
+        border-bottom: 1px solid #222;
+        padding: 8px;
+        text-align: left;
+    }
+    th { background: #111; }
+    .green { color: #00ff95; }
+    .red { color: #ff4b4b; }
+</style>
+</head>
+<body>
+
+<h2>Futures Market Scanner — Tanpa Backend</h2>
+
+<div class="card">
+    <h3>🔍 Scan Semua Futures USDT</h3>
+    <button onclick="scanAll()">Scan Sekarang</button>
+</div>
+
+<div class="card">
+    <h3>📝 Pilih Coin Manual</h3>
+    <p>Format: BTCUSDT, ETHUSDT, SOLUSDT</p>
+    <textarea id="manualInput" rows="3"></textarea>
+    <button onclick="scanManual()">Scan Coin Manual</button>
+</div>
+
+<div class="card">
+    <h3>📊 Hasil Scan</h3>
+    <div id="status">Belum scan...</div>
+    <table id="resultTable">
+        <thead>
+            <tr>
+                <th>Pair</th>
+                <th>Harga</th>
+                <th>24h%</th>
+                <th>Volume</th>
+                <th>Volatility</th>
+                <th>Leverage</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+// Proxy tanpa CORS
+const PROXY = "https://api.allorigins.win/raw?url=";
+
+// ================================
+// REKOMENDASI LEVERAGE
+// ================================
+function leverageRecommendation(vol) {
+    if (vol < 1) return "50x (low risk)";
+    if (vol < 2) return "25x (medium)";
+    if (vol < 3) return "10x (medium-high)";
+    return "5x (high volatility)";
+}
+
+// ================================
+// RENDER TABLE
+// ================================
+function renderTable(data) {
+    const tbody = document.querySelector("#resultTable tbody");
+    tbody.innerHTML = "";
+
+    data.forEach(d => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${d.symbol}</td>
+            <td>$${Number(d.lastPrice).toLocaleString()}</td>
+            <td class="${d.priceChangePercent >= 0 ? 'green' : 'red'}">
+                ${d.priceChangePercent}%
+            </td>
+            <td>$${Number(d.volume).toLocaleString()}</td>
+            <td>${d.volatility}%</td>
+            <td>${leverageRecommendation(d.volatility)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+// ================================
+// SCAN SEMUA MARKET
+// ================================
+async function scanAll() {
+    document.getElementById("status").innerHTML = "⏳ Mengambil data...";
+
+    const url = `${PROXY}${encodeURIComponent("https://fapi.binance.com/fapi/v1/ticker/24hr")}`;
+    const res = await fetch(url);
+    const data = await res.json();
+
+    const filtered = data
+        .filter(x => x.symbol.endsWith("USDT"))
+        .map(x => ({
+            ...x,
+            volatility: Math.abs(Number(x.priceChangePercent))
+        }))
+        .sort((a, b) => b.volatility - a.volatility);
+
+    renderTable(filtered);
+    document.getElementById("status").innerHTML = `✔ Ditemukan ${filtered.length} coin`;
+}
+
+// ================================
+// SCAN MANUAL
+// ================================
+async function scanManual() {
+    const input = document.getElementById("manualInput").value;
+    if (!input) return alert("Masukkan minimal 1 pair!");
+
+    const symbols = input
+        .split(",")
+        .map(s => s.trim().toUpperCase())
+        .filter(s => s !== "");
+
+    document.getElementById("status").innerHTML = "⏳ Mengambil data...";
+
+    const results = [];
+
+    for (let s of symbols) {
+        const url = `${PROXY}${encodeURIComponent("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=" + s)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        results.push({
+            ...data,
+            volatility: Math.abs(Number(data.priceChangePercent))
+        });
+    }
+
+    renderTable(results);
+    document.getElementById("status").innerHTML = `✔ Scan Selesai (${results.length})`;
+}
+</script>
+
+</body>
+</html>
